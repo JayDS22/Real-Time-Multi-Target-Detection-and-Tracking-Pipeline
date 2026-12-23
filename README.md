@@ -14,37 +14,39 @@ Research prototypes for image detection are often written in Python with NumPy/O
 
 ```mermaid
 flowchart TD
-    subgraph PIPE[Pipeline pipeline.hpp]
-        CI[ColorImage<br/>input frame]
-        GI1[GrayImage<br/>foreground mask]
-        GI2[GrayImage<br/>cleaned mask]
-        BG[Background Model<br/>Running average<br/>Threshold diff]
-        MF[Morphology Filter<br/>Erode/Dilate<br/>Open/Close<br/>Circular kernel]
-        DE[Detection Extractor<br/>Connected components<br/>Union-Find labeling<br/>Area filter, Confidence]
-        CT[Centroid Tracker<br/>Greedy NN assignment<br/>Track lifecycle<br/>Motion history]
-        CI --> GI1 --> GI2
-        CI --> BG --> GI1
-        GI1 --> MF --> GI2
-        GI2 --> DE --> CT
-    end
-    OUT[Output: FrameResult<br/>detections, tracks, foreground_mask]
-    CT --> OUT
+    input["ColorImage<br/>(input frame)"]
+    fg["GrayImage<br/>(foreground mask)"]
+    clean["GrayImage<br/>(cleaned mask)"]
+
+    input --> fg --> clean
+
+    bg["Background Model<br/>Running average<br/>Threshold diff"]
+    morph["Morphology Filter<br/>Erode/Dilate · Open/Close<br/>Circular kernel"]
+    det["Detection Extractor<br/>Connected-component labeling<br/>Union-Find · Area filter · Confidence"]
+
+    input --> bg
+    fg --> morph
+    clean --> det
+
+    det --> track["Centroid Tracker<br/>Greedy NN assignment<br/>Track lifecycle management<br/>Motion history"]
+
+    track --> out["FrameResult<br/>detections, tracks, foreground_mask"]
 ```
 
 ### Data Flow
 
 ```mermaid
 flowchart TD
-    A[Input Frame BGR] --> B[bgr_to_gray<br/>fixed-point BT.601 luminance]
-    B --> C[Running Average<br/>α-blended accumulator]
-    C --> D[Threshold<br/>pixel - accumulator > T → foreground]
-    D --> E[Morphological Open<br/>erode → dilate, removes noise]
-    E --> F[Morphological Close<br/>dilate → erode, fills holes]
-    F --> G[Connected Components<br/>two-pass union-find]
-    G --> H[Filter by area<br/>min ≤ blob_area ≤ max]
-    H --> I[Compute centroid, bbox, confidence]
-    I --> J[Greedy NN Tracking<br/>match detections to tracks]
-    J --> K[Output: detections + tracks + foreground mask]
+    bgr[Input Frame BGR] --> gray["bgr_to_gray<br/>fixed-point BT.601 luminance"]
+    gray --> avg["Running Average<br/>accumulator[i] = α·pixel + (1-α)·accumulator[i]"]
+    avg --> thresh["Threshold<br/>abs(pixel - accumulator) > T  →  foreground"]
+    thresh --> op["Morphological Open<br/>erode → dilate (removes isolated noise)"]
+    op --> cl["Morphological Close<br/>dilate → erode (fills small holes)"]
+    cl --> cc["Connected Components<br/>two-pass union-find, labels blobs"]
+    cc --> areafilt["Filter by area<br/>min_area ≤ blob_area ≤ max_area"]
+    areafilt --> centroid["Compute centroid, bbox, confidence per blob"]
+    centroid --> nn["Greedy Nearest-Neighbor Tracking<br/>match detections to tracks"]
+    nn --> fr[Output: detections + tracks + foreground mask]
 ```
 
 ### Module Breakdown
